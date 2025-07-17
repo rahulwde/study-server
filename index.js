@@ -25,7 +25,42 @@ async function run() {
     await client.connect();
  db = client.db("studyCollab");
     const sessionsCollection = db.collection("sessions");
+   const userCollection = db.collection("users")
+// server.js or your routes file
 
+app.patch("/updateRole/:email", async (req, res) => {
+  const { email } = req.params;
+  const { User } = req.body;
+
+  console.log("Role Update Request for:", email, "to role:", User);
+
+  try {
+    const result = await userCollection.updateOne(
+      { email: email },
+      { $set: { role: User } }
+    );
+
+    if (result.modifiedCount > 0) {
+      res.send({ message: "Role updated successfully", result });
+    } else {
+      res.send({ message: "No changes made or user not found", result });
+    }
+  } catch (error) {
+    console.error("Role update failed:", error);
+    res.status(500).send({ error: "Failed to update role" });
+  }
+});
+
+   app.get("/users", async(req,res)=>{
+    const result = await userCollection.find().toArray()
+    res.send(result)
+   })
+   app.post("/users", async(req,res)=>{
+    const usersData = req.body
+    const result = await userCollection.insertOne(usersData)
+    res.send(result)
+   })
+ 
     // POST route to add a study session
     app.post("/sessions", async (req, res) => {
       const session = req.body;
@@ -38,6 +73,10 @@ async function run() {
       const sessions = await sessionsCollection.find().toArray();
       res.send(sessions);
     });
+    // GET all sessions created by this tutor
+
+  
+
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
