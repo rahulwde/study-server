@@ -60,20 +60,32 @@ app.patch("/updateRole/:email", async (req, res) => {
     const result = await userCollection.insertOne(usersData)
     res.send(result)
    })
- 
-    // POST route to add a study session
-    app.post("/sessions", async (req, res) => {
-      const session = req.body;
-      const result = await sessionsCollection.insertOne(session);
-      res.send(result);
-    });
+// GET sessions by tutorEmail (for MyStudySessions page)
+app.get("/sessions", async (req, res) => {
+  const userEmail = req.query.email;
+  // console.log(tutorEmail)
+  // const query =
+  console.log(userEmail) 
+
+  const all = await sessionsCollection.find().toArray();
+  res.send(all);
+});
+
+// POST a new session (for resend request)
+app.post("/sessions", async (req, res) => {
+  const session = req.body;
+  session.createdAt = new Date();
+  const result = await sessionsCollection.insertOne(session);
+  res.send(result);
+});
+
+
 
     // GET route to get all study sessions
-    app.get("/sessions", async (req, res) => {
-      const sessions = await sessionsCollection.find().toArray();
-      res.send(sessions);
-    });
+   
     // GET all sessions created by this tutor
+
+
 
   
 
