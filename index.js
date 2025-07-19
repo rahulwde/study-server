@@ -27,6 +27,8 @@ async function run() {
     db = client.db("studyCollab");
     sessionsCollection = db.collection("sessions");
     userCollection = db.collection("users");
+   materialCollection = db.collection("sessionMaterials");
+
 
     // ------------- USER ROUTES -------------
 
@@ -135,7 +137,37 @@ async function run() {
       }
       res.send({ message: "Session deleted" });
     });
+// ========== Upload Material ==========
+// POST: Upload new material
+app.post("/materials", async (req, res) => {
+  const material = req.body;
+  material.uploadedAt = new Date();
+  const result = await materialCollection.insertOne(material);
+  res.send(result);
+});
 
+// GET: All materials by tutor email (optional filter by sessionId)
+app.get("/materials", async (req, res) => {
+  const { email, sessionId } = req.query;
+
+  let query = {};
+  if (email) query.tutorEmail = email;
+  if (sessionId) query.sessionId = sessionId;
+
+  const materials = await materialCollection.find(query).toArray();
+  res.send(materials);
+});
+
+// DELETE: Delete a material by id
+app.delete("/materials/:id", async (req, res) => {
+  const { id } = req.params;
+  const result = await materialCollection.deleteOne({ _id: new ObjectId(id) });
+
+  if (result.deletedCount === 0) {
+    return res.status(404).send({ message: "Material not found" });
+  }
+  res.send({ message: "Material deleted successfully" });
+});
     // Health check route
     app.get("/", (req, res) => {
       res.send("✅ Study Collaboration Server is running.");
