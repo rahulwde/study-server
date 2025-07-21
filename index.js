@@ -28,6 +28,7 @@ async function run() {
     sessionsCollection = db.collection("sessions");
     userCollection = db.collection("users");
    materialCollection = db.collection("sessionMaterials");
+    reviewsCollection = db.collection("reviews");
 
 
     // ------------- USER ROUTES -------------
@@ -56,8 +57,58 @@ async function run() {
       );
       res.send(result);
     });
-
+  
     // ------------- STUDY SESSION ROUTES -------------
+    app.get("/sessions/approved", async (req, res) => {
+  try {
+    const sessions = await sessionsCollection.find({ status: "approved" }).toArray();
+    res.send(sessions);
+  } catch (error) {
+    res.status(500).send({ message: "Failed to fetch approved sessions" });
+  }
+});
+app.get("/sessions/:id", async (req, res) => {
+  const id = req.params.id;
+  const session = await sessionsCollection.findOne({ _id: new ObjectId(id) });
+  res.send(session);
+});
+// POST review
+app.post("/reviews", async (req, res) => {
+  try {
+    const review = req.body;
+
+    // Optional: prevent duplicate reviews by same user on same session
+    const alreadyReviewed = await reviewsCollection.findOne({
+      sessionId: review.sessionId,
+      reviewerEmail: review.reviewerEmail,
+    });
+    if (alreadyReviewed) {
+      return res.status(400).send({ message: "You already submitted a review." });
+    }
+
+    const result = await reviewsCollection.insertOne(review);
+    res.send(result);
+  } catch (error) {
+    console.error("Error inserting review:", error);
+    res.status(500).send({ message: "Failed to submit review", error });
+  }
+});
+
+// GET reviews by sessionId
+app.get("/reviews", async (req, res) => {
+  const sessionId = req.query.sessionId;
+  try {
+    const reviews = await reviewsCollection
+      .find({ sessionId })
+      .sort({ createdAt: -1 })
+      .toArray();
+    res.send(reviews);
+  } catch (error) {
+    res.status(500).send({ message: "Failed to fetch reviews", error });
+  }
+});
+
+
 
     // Tutor: Get sessions by tutor email
     app.get("/sessions", async (req, res) => {
@@ -168,6 +219,23 @@ app.delete("/materials/:id", async (req, res) => {
   }
   res.send({ message: "Material deleted successfully" });
 });
+app.patch("/materials/:id", async (req, res) => {
+  const id = req.params.id;
+  const { title, link, image } = req.body;
+
+  const result = await materialCollection.updateOne(
+    { _id: new ObjectId(id) },
+    { $set: { title, link, image } }
+  );
+
+  if (result.modifiedCount > 0) {
+    res.send({ message: "Updated successfully" });
+  } else {
+    res.status(400).send({ message: "Update failed" });
+  }
+});
+
+
     // Health check route
     app.get("/", (req, res) => {
       res.send("✅ Study Collaboration Server is running.");
