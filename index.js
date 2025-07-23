@@ -5,11 +5,12 @@ const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
 const app = express();
 const port = process.env.PORT || 5000;
-
+const Stripe = require("stripe"); 
 app.use(cors());
 app.use(express.json());
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.cc1e1ph.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
+const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
 
 const client = new MongoClient(uri, {
   serverApi: {
@@ -19,7 +20,7 @@ const client = new MongoClient(uri, {
   },
 });
 
-let db, sessionsCollection, userCollection;
+let db, sessionsCollection, userCollection,reviewsCollection,paymentCollection,bookedSessionsCollection,noteCollection;
 
 async function run() {
   try {
@@ -29,8 +30,9 @@ async function run() {
     userCollection = db.collection("users");
    materialCollection = db.collection("sessionMaterials");
     reviewsCollection = db.collection("reviews");
-
-
+      paymentCollection = db.collection("payments");
+    bookedSessionsCollection = db.collection("bookedSession")
+    noteCollection = db.collection("notes")
     // ------------- USER ROUTES -------------
 
     // Get all users
@@ -109,6 +111,15 @@ app.get("/reviews", async (req, res) => {
 });
 
 
+// server.js or your routes file
+app.get("/sessions/:id", async (req, res) => {
+  const id = req.params.id;
+  const session = await sessionsCollection.findOne({ _id: new ObjectId(id) });
+  if (!session) {
+    return res.status(404).send({ message: "Session not found" });
+  }
+  res.send(session);
+});
 
     // Tutor: Get sessions by tutor email
     app.get("/sessions", async (req, res) => {
@@ -234,19 +245,117 @@ app.patch("/materials/:id", async (req, res) => {
     res.status(400).send({ message: "Update failed" });
   }
 });
+app.get("/materials", async (req, res) => {
+  const { sessionId } = req.query;
+  const query = sessionId ? { sessionId } : {};
+  const materials = await materialCollection.find(query).toArray();
+  res.send(materials);
+});
 
+// payment
+app.post('/create-payment-intent', async (req, res) => {
+  const { amountCents } = req.body;
 
-    // Health check route
-    app.get("/", (req, res) => {
-      res.send("✅ Study Collaboration Server is running.");
+  try {
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount:  amountCents, // amount in cents (i.e. ৳100 = 10000)
+      currency: 'usd',      // or 'bdt' if supported in your country
+      payment_method_types: ['card'],
     });
 
-    await client.db("admin").command({ ping: 1 });
-    console.log("✅ MongoDB Connected");
+    res.send({
+      clientSecret: paymentIntent.client_secret,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+    app.post("/payments", async (req, res) => {
+      const payment = req.body;
+      const result = await paymentCollection.insertOne(payment);
+      res.send(result);
+    });
+// DELETE booked session by ID
+app.delete("/bookedSessions/:id", async (req, res) => {
+  const id = req.params.id;
+  const result = await bookedSessionsCollection.deleteOne({ _id: new ObjectId(id) });
+  res.send(result);
+});
+
+    // Optional: View all payments
+    app.get("/payments", async (req, res) => {
+      const payments = await paymentCollection.find().toArray();
+      res.send(payments);
+    });
+    app.post('/bookedSessions', async (req, res) => {
+  const bookedSession = req.body;
+  const result = await bookedSessionsCollection.insertOne(bookedSession);
+  res.send(result);
+});
+// GET all booked sessions for a user by email
+app.get('/bookedSessions', async (req, res) => {
+  const email = req.query.email;
+  if (!email) return res.status(400).send({ message: 'Email is required' });
+
+  try {
+    const result = await bookedSessionsCollection
+      .find({ studentEmail: email })
+      .toArray();
+     res.send(result);
+  } catch (error) {
+    console.error("Error fetching booked sessions:", error);
+    res.status(500).send({ message: "Server error" });
+  }
+});
+
+// Get single booked session by ID
+app.get('/bookedSessions/:id', async (req, res) => {
+  const id = req.params.id;
+  const result = await bookedSessionsCollection.findOne({ _id: new ObjectId(id) });
+  res.send(result);
+});
+
+
   } finally {
-    // connection kept alive
+    // Do not close client to allow persistent connection
   }
 }
+// POST /notes
+
+app.get("/notes", async (req, res) => {
+  const email = req.query.email;
+  const result = await db.collection("notes").find({ email }).toArray();
+  res.send(result);
+});
+app.delete("/notes/:id", async (req, res) => {
+  const id = req.params.id;
+  const result = await db.collection("notes").deleteOne({ _id: new ObjectId(id) });
+  res.send(result);
+});
+app.patch("/notes/:id", async (req, res) => {
+  const id = req.params.id;
+  const { title, description } = req.body;
+
+  const result = await db.collection("notes").updateOne(
+    { _id: new ObjectId(id) },
+    {
+      $set: {
+        title,
+        description,
+        updatedAt: new Date(),
+      },
+    }
+  );
+
+  res.send(result);
+});
+
+app.post("/notes", async (req, res) => {
+  const note = req.body;
+  const result = await noteCollection.insertOne(note);
+  res.send(result);
+});
+
 
 run().catch(console.dir);
 
