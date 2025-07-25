@@ -36,27 +36,50 @@ async function run() {
     // ------------- USER ROUTES -------------
 
     // Get all users
-    app.get("/users", async (req, res) => {
-      const users = await userCollection.find().toArray();
-      res.send(users);
-    });
+   // GET: Get role by email
+app.get("/users/role/:email", async (req, res) => {
+  const email = req.params.email;
+  const user = await userCollection.findOne({ email: email });
+
+  if (user) {
+    res.send({ role: user.role });
+  } else {
+    res.status(404).send({ message: "User not found" });
+  }
+});
+
+app.get("/users", async (req, res) => {
+  const users = await userCollection.find().toArray();
+  res.send(users);
+});
 
     // Add a new user
-    app.post("/users", async (req, res) => {
-      const user = req.body;
-      const result = await userCollection.insertOne(user);
-      res.send(result);
-    });
+   app.post("/users", async (req, res) => {
+  const user = req.body;
+  const existingUser = await userCollection.findOne({ email: user.email });
+
+  if (existingUser) {
+    return res.send({ message: "User already exists", inserted: false });
+  }
+
+  const result = await userCollection.insertOne(user);
+  res.send({ inserted: true, result });
+});
 
     // Update user role by email
     app.patch("/updateRole/:email", async (req, res) => {
-      const { email } = req.params;
-      const { User } = req.body; // new role
+      const email = req.params.email;
+      const { role } = req.body;
+
+      if (!role || !["student", "tutor", "admin"].includes(role)) {
+        return res.status(400).send({ message: "Invalid role" });
+      }
 
       const result = await userCollection.updateOne(
         { email },
-        { $set: { role: User } }
+        { $set: { role } }
       );
+
       res.send(result);
     });
   
